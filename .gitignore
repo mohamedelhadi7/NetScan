@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Scan results of real networks: never publish them (they describe other people's devices).
+# Only demo_report/ (the fake practice lab) is meant to be public.
+netscan_report/
+*_report/
+!demo_report/
