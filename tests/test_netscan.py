@@ -9,6 +9,7 @@ Groups:
   ActiveCheckTests - SMBv1, VNC, MQTT, memcached, web apps against fake servers
   OnlineTests      - NVD / CISA KEV lookups with the internet replaced by fake answers
   ChangesTests     - comparing two scans, and watching a network
+  GuardTests       - somebody pretending to be the router (ARP spoofing)
   EndToEndTests    - full scan of the practice lab, reports, large-network question
 """
 import builtins
@@ -22,7 +23,7 @@ import time
 import unittest
 from unittest import mock
 
-from netscan import changes, checks, cli, db, discovery, fastnet, intel, lab, online, report, scanner
+from netscan import changes, checks, cli, db, discovery, fastnet, guard, intel, lab, online, report, scanner
 from netscan.db import ports as portdb
 from netscan.db import vulns as vulndb
 
@@ -567,10 +568,56 @@ class ChangesTests(unittest.TestCase):
             calls.append(list(argv))
             return 0
         with mock.patch("builtins.print"), mock.patch.object(cli, "main", spy), \
-                mock.patch.object(cli.time, "sleep", side_effect=[None, KeyboardInterrupt]):
+                mock.patch.object(cli.guard, "stand_by", side_effect=[None, KeyboardInterrupt]):
             self.assertEqual(real(["--demo", "-o", out, "--watch", "5"]), 0)
         self.assertEqual(calls[0], ["--demo", "-o", out])
         self.assertEqual(calls[1], ["--demo", "-o", out, "--yes", "--compare", os.path.join(out, "report.json")])
+
+
+class GuardTests(unittest.TestCase):
+    """Somebody pretending to be the router."""
+    HOME = {"192.168.1.1": "AA:AA", "192.168.1.20": "BB:BB", "192.168.1.30": "CC:CC"}
+
+    def test_normal_network_is_quiet(self):
+        self.assertEqual(guard.check(self.HOME, "192.168.1.1", "AA:AA"), [])
+        self.assertEqual(guard.check({}, "192.168.1.1", "AA:AA"), [])
+        self.assertEqual(guard.check(self.HOME, None), [])
+
+    def test_attack(self):
+        spoofed = dict(self.HOME, **{"192.168.1.1": "CC:CC"})
+        found = guard.check(spoofed, "192.168.1.1", "AA:AA")
+        self.assertEqual([f["severity"] for f in found], ["critical"])
+        self.assertIn("192.168.1.30", found[0]["detail"])
+
+    def test_shared_address_alone_is_only_a_warning(self):
+        self.assertEqual([f["severity"] for f in guard.check({"10.0.0.1": "AA", "10.0.0.2": "AA"}, "10.0.0.1")], ["medium"])
+        self.assertEqual(guard.check({"10.0.0.1": "AA", "10.0.0.2": "AA"}, "10.0.0.1", mine={"10.0.0.2"}), [])
+
+    def watch(self, *tables):
+        """Run stand_by over a list of (router, ARP table) moments; returns the alerts."""
+        seen, clock = [], [0]
+        moments = list(tables)
+        with mock.patch.object(guard.discovery, "default_gateway", lambda: moments[clock[0]][0]), \
+                mock.patch.object(guard.discovery, "arp_table", lambda: moments[clock[0]][1]), \
+                mock.patch.object(guard.discovery, "tcp_alive", lambda ip: True), \
+                mock.patch.object(guard.discovery, "local_ip", lambda: "192.168.1.99"), \
+                mock.patch.object(guard.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(guard.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + 1)):
+            guard.stand_by(len(moments) - 1, {"macs": {}, "shown": set()}, seen.append, every=1)
+        return [a["severity"] for a in seen]
+
+    def test_attack_while_watching_is_reported_once(self):
+        home, spoofed = ("192.168.1.1", self.HOME), ("192.168.1.1", dict(self.HOME, **{"192.168.1.1": "CC:CC"}))
+        self.assertEqual(self.watch(home, home, spoofed, spoofed, spoofed), ["critical"])
+
+    def test_moving_to_another_wifi_is_not_an_attack(self):
+        home, cafe = ("192.168.1.1", self.HOME), ("10.0.0.1", {"10.0.0.1": "DD:DD"})
+        self.assertEqual(self.watch(home, cafe, home, cafe), [])
+
+    def test_compare_reports_a_changed_router(self):
+        old = dict(device("192.168.1.1", mac="AA:AA"), is_gateway=True)
+        new = dict(device("192.168.1.1", mac="CC:CC"), is_gateway=True)
+        self.assertEqual(changes.compare([old], [new])[0]["severity"], "critical")
 
 
 if __name__ == "__main__":

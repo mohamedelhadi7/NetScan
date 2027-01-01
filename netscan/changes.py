@@ -6,6 +6,8 @@ That is often the first visible sign of a break-in or a mistake.
 """
 import json
 
+from . import guard
+
 ORDER = ["critical", "high", "medium", "low", "info"]
 RISKY_SERVICES = {"telnet", "ftp", "rdp", "vnc", "smb", "redis", "mongodb", "docker", "adb", "elasticsearch", "memcached"}
 
@@ -57,6 +59,11 @@ def compare(old, new):
     out = []
     add = lambda sev, title, detail: out.append({"severity": sev, "title": title, "detail": detail})
     pairs, gone = _match(old, new)
+    was = next((h for h in old if h.get("is_gateway") and h.get("mac")), None)
+    now = next((h for h in new if was and h.get("is_gateway") and h["ip"] == was["ip"]), None)
+    if now:
+        out += guard.check({h["ip"]: h["mac"] for h in new if h.get("mac")}, now["ip"], was["mac"],
+                           {h["ip"] for h in new if h.get("is_self")})
     for before, h in pairs:
         if before is None:
             ports = ", ".join(f"{p['port']} {p['service']}" for p in h["ports"]) or "none"

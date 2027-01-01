@@ -36,11 +36,18 @@ Then open `netscan_report/report.html`. Without installing, `python -m netscan .
 
 ```
 netscan --compare old_scan/report.json      # compare with an earlier scan
-netscan --watch 30                          # scan again every 30 minutes and report changes
+netscan --watch 30                          # scan every 30 minutes, and guard the router in between
 ```
 
 NetScan reports new devices, newly opened ports, new serious problems and changed versions. It recognises a device
 by its hardware (MAC) address, so a laptop that gets a new IP address is not reported as a stranger.
+
+### Somebody pretending to be your router
+
+In an **ARP spoofing** attack, a device on your Wi-Fi claims to be the router, and your traffic passes through it.
+While watching, NetScan checks the router every 15 seconds. It raises a critical alert when the router's hardware address
+changes, and names the other device if one shares the new address. Alerts are also saved in `alerts.log`.
+It only reads your computer's own address table. It was tested with simulated attacks, not on a live one.
 
 ![Network map with six devices coloured by risk grade](docs/map.png)
 
@@ -96,6 +103,7 @@ This is a knowledge-driven system plus a pre-trained language model. No custom m
   and many products hide their version. Findings carry a confidence level: confirmed / likely / possible.
 * It sees which devices exist and what they expose. It does not capture traffic, so it cannot list live
   connections between two other devices.
+* `--watch` trusts the router it sees first. An attack already running when you start is not noticed as a change.
 * `--watch` compares scans. It does not inspect traffic, so it can miss something that appears and disappears between two scans.
 * TCP only; no UDP services (DNS, SNMP, SSDP). IPv4 only.
 * On public or university Wi-Fi, "client isolation" usually hides other devices: you will only see the router.
@@ -109,7 +117,7 @@ This is a knowledge-driven system plus a pre-trained language model. No custom m
 python -m unittest discover tests -v
 ```
 
-41 tests: network detection on Windows (English and Russian), Linux and macOS outputs; choosing Wi-Fi over VPN tunnels and virtual adapters; VPN-proof routing (every connection leaves through the local adapter); the fast engine; devices that answer on every port; integrity
+47 tests: network detection on Windows (English and Russian), Linux and macOS outputs; choosing Wi-Fi over VPN tunnels and virtual adapters; VPN-proof routing (every connection leaves through the local adapter); the fast engine; devices that answer on every port; integrity
 of every library entry; version-range boundaries; 40 real-world banners (detections *and* no false alarms on
 up-to-date software); active checks against fake servers; the online lookup with the internet replaced by fake
 answers; comparing two scans and watching a network; and a full end-to-end scan of the practice lab that must find every planted weakness.

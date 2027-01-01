@@ -1,9 +1,9 @@
 {
   "meta": {
-    "tool": "NetScan 1.1.0",
+    "tool": "NetScan 1.2.0",
     "target": "127.0.0.11,127.0.0.12,127.0.0.13,127.0.0.14,127.0.0.15,127.0.0.16",
     "seconds": 1.1,
-    "date": "2027-01-01 15:47",
+    "date": "2027-01-01 16:30",
     "ports_scanned": 15,
     "library": "library: 316 ports, 180 risky-service rules, 53 products, 118 CVEs (20 flagged actively exploited), 9 end-of-life rules"
   },

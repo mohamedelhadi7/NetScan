@@ -2,12 +2,13 @@
 import argparse
 import datetime
 import ipaddress
+import json
 import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import __version__, changes, checks, db, discovery, fastnet, intel, lab, online, report, scanner
+from . import __version__, changes, checks, db, discovery, fastnet, guard, intel, lab, online, report, scanner
 from .data import TOP_PORTS
 
 C = {"critical": "\033[95m", "high": "\033[91m", "medium": "\033[93m", "low": "\033[33m",
@@ -46,8 +47,8 @@ def build_parser():
     p.add_argument("--demo", action="store_true", help="scan a built-in practice lab of fake weak services on 127.0.0.1")
     p.add_argument("--compare", metavar="REPORT", help="show what changed since an earlier scan (give its report.json): "
                    "new devices, newly opened ports, new problems")
-    p.add_argument("--watch", type=float, metavar="MINUTES", help="scan again every MINUTES minutes and alert when something "
-                   "changes (stop with Ctrl+C)")
+    p.add_argument("--watch", type=float, metavar="MINUTES", help="scan again every MINUTES minutes, report changes, and "
+                   "check in between that nobody impersonates the router (stop with Ctrl+C)")
     p.add_argument("--online", action="store_true", help="also check detected software versions against the online NVD "
                    "database (300,000+ CVEs) and CISA's list of actively exploited vulnerabilities (sends product names/versions only)")
     p.add_argument("--ai", action="store_true", help="add an AI-written assessment (needs ANTHROPIC_API_KEY; sends the scan summary to the Claude API)")
@@ -79,10 +80,18 @@ def watch(args, argv):
     code = main(once)                    # the first scan asks for permission as usual
     if code:
         return code
+    state = {"macs": {}, "shown": set()}
+
+    def alert(a):
+        now = datetime.datetime.now().strftime("%H:%M:%S")
+        print("\a" + paint(f"{now}  {a['severity'].upper()}  {a['title']}", a["severity"]) + "\n            " + a["detail"])
+        with open(os.path.join(args.output, "alerts.log"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"time": datetime.datetime.now().isoformat(timespec="seconds"), **a}) + "\n")
     try:
         while True:
-            print(paint(f"\nWatching. Next scan in {args.watch:g} minute(s). Press Ctrl+C to stop.", "dim"))
-            time.sleep(args.watch * 60)
+            print(paint(f"\nWatching. The router is checked every 15 seconds, next full scan in {args.watch:g} minute(s). "
+                        "Press Ctrl+C to stop.", "dim"))
+            guard.stand_by(args.watch * 60, state, alert)
             again = [a for i, a in enumerate(once) if a != "--compare" and not a.startswith("--compare=")
                      and (i == 0 or once[i - 1] != "--compare")]
             main(again + ["--yes", "--compare", last])
@@ -213,6 +222,10 @@ def main(argv=None):
             print("   " + paint(f"{f['severity'].upper():<8}", f["severity"]) + f" {f['title']}{where}{hot}")
 
     insights = intel.analyse_network(hosts)
+    if not args.demo:
+        insights = guard.check({h["ip"]: h["mac"] for h in hosts if h["mac"]},
+                               next((h["ip"] for h in hosts if h["is_gateway"]), None),
+                               mine={h["ip"] for h in hosts if h["is_self"]}) + insights
     print(paint("\nAnalyst view (attack paths between devices):", "bold"))
     for i in insights:
         print("   " + paint(f"{i['severity'].upper():<8}", i["severity"]) + f" {i['title']}\n            " + paint(i["detail"], "dim"))
