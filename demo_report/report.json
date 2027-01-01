@@ -1,9 +1,9 @@
 {
   "meta": {
-    "tool": "NetScan 1.0.0",
-    "target": "127.0.0.1",
-    "seconds": 1.0,
-    "date": "2026-11-15 17:50",
+    "tool": "NetScan 1.1.0",
+    "target": "127.0.0.11,127.0.0.12,127.0.0.13,127.0.0.14,127.0.0.15,127.0.0.16",
+    "seconds": 1.1,
+    "date": "2027-01-01 15:47",
     "ports_scanned": 15,
     "library": "library: 316 ports, 180 risky-service rules, 53 products, 118 CVEs (20 flagged actively exploited), 9 end-of-life rules"
   },
@@ -11,50 +11,210 @@
     "critical": 10,
     "high": 8,
     "medium": 2,
-    "low": 1,
-    "info": 1
+    "low": 5,
+    "info": 3
   },
   "insights": [
     {
       "severity": "critical",
-      "title": "Most likely entry point: 127.0.0.1 (Router / access point)",
+      "title": "Most likely entry point: 127.0.0.13 (Linux / network device)",
       "detail": "Its weakest spot is: Apache httpd 2.4.49 has 9 known vulnerabilities, 2 actively exploited. An attacker on the network would start here."
     },
     {
-      "severity": "medium",
-      "title": "Credentials cross the network unencrypted for 1 device(s)",
-      "detail": "Devices: 127.0.0.1. Any other device on the same segment can capture these logins by sniffing traffic (for example after ARP spoofing). Move these services to encrypted protocols (SSH, HTTPS, SFTP)."
+      "severity": "high",
+      "title": "Possible lateral movement (attack path between devices)",
+      "detail": "After taking over 127.0.0.13, an attacker could try to pivot to: 127.0.0.11 via telnet; 127.0.0.14 via redis; 127.0.0.15 via vnc. These services accept remote logins or data access, so stolen or reused passwords spread the compromise."
+    },
+    {
+      "severity": "high",
+      "title": "Credentials cross the network unencrypted for 2 device(s)",
+      "detail": "Devices: 127.0.0.11, 127.0.0.12. Any other device on the same segment can capture these logins by sniffing traffic (for example after ARP spoofing). Move these services to encrypted protocols (SSH, HTTPS, SFTP)."
     }
   ],
   "ai_assessment": "",
+  "changes": null,
   "hosts": [
     {
-      "ip": "127.0.0.1",
+      "ip": "127.0.0.11",
       "mac": "",
       "vendor": "",
       "random_mac": false,
-      "hostname": "localhost",
+      "hostname": "office-router",
       "found_by": "tcp",
       "is_self": false,
       "is_gateway": false,
       "ports": [
         {
-          "port": 2121,
-          "service": "ftp",
-          "banner": "220 (vsFTPd 2.3.4)",
-          "raw": "220 (vsFTPd 2.3.4)",
+          "port": 2323,
+          "service": "telnet",
+          "banner": "DemoRouter login:",
+          "raw": "DemoRouter login:",
           "extra": "",
           "tls": null,
           "scheme": null,
+          "products": []
+        },
+        {
+          "port": 10444,
+          "service": "http",
+          "banner": "xxxxxxxx-xxxxx  FortiGate",
+          "raw": "",
+          "extra": "",
+          "tls": null,
+          "scheme": "http",
           "products": [
             {
-              "id": "vsftpd",
-              "name": "vsftpd",
-              "version": "2.3.4",
-              "cpe": "vsftpd_project:vsftpd"
+              "id": "fortigate",
+              "name": "Fortinet FortiGate SSL-VPN",
+              "version": "",
+              "cpe": ""
             }
           ]
+        }
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "title": "Telnet remote login is exposed",
+          "why": "Telnet sends usernames, passwords and every command in clear text. Anyone on the same network can capture them. Telnet with default passwords is how the Mirai botnet took over hundreds of thousands of cameras and routers.",
+          "fix": "Disable Telnet and use SSH instead. Change any default password on the device.",
+          "port": 2323,
+          "category": "remote-access",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null,
+          "kind": "exposure"
         },
+        {
+          "severity": "medium",
+          "title": "Fortinet FortiGate SSL-VPN detected: verify it is fully patched",
+          "why": "This product has a history of serious vulnerabilities that attackers target on a large scale (for example CVE-2024-21762, CVE-2023-27997, CVE-2022-40684, CVE-2018-13379). It hides its exact version, so NetScan cannot tell whether this device is patched.",
+          "fix": "Check the installed version against the vendor's security advisories and install the latest update.",
+          "port": 10444,
+          "category": "vulnerable-software",
+          "confidence": "possible",
+          "cves": [
+            {
+              "cve": "CVE-2024-21762",
+              "title": "",
+              "cvss": null,
+              "kev": false,
+              "year": 2024,
+              "severity": "medium"
+            },
+            {
+              "cve": "CVE-2023-27997",
+              "title": "",
+              "cvss": null,
+              "kev": false,
+              "year": 2023,
+              "severity": "medium"
+            },
+            {
+              "cve": "CVE-2022-40684",
+              "title": "",
+              "cvss": null,
+              "kev": false,
+              "year": 2022,
+              "severity": "medium"
+            },
+            {
+              "cve": "CVE-2018-13379",
+              "title": "",
+              "cvss": null,
+              "kev": false,
+              "year": 2018,
+              "severity": "medium"
+            }
+          ],
+          "product": "Fortinet FortiGate SSL-VPN"
+        },
+        {
+          "severity": "low",
+          "title": "Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options",
+          "why": "These headers tell browsers to block clickjacking, content sniffing and script injection.",
+          "fix": "Add the headers in the web server or application configuration.",
+          "port": 10444,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        }
+      ],
+      "type": "Router / access point",
+      "score": 38,
+      "grade": "D"
+    },
+    {
+      "ip": "127.0.0.12",
+      "mac": "",
+      "vendor": "",
+      "random_mac": false,
+      "hostname": "door-camera",
+      "found_by": "tcp",
+      "is_self": false,
+      "is_gateway": false,
+      "ports": [
+        {
+          "port": 8081,
+          "service": "http",
+          "banner": "DemoCam/1.0  DemoCam admin",
+          "raw": "",
+          "extra": "",
+          "tls": null,
+          "scheme": "http",
+          "products": []
+        }
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "title": "Login form served over unencrypted HTTP",
+          "why": "The password typed into this page travels in clear text and can be sniffed on the network.",
+          "fix": "Serve the page over HTTPS only.",
+          "port": 8081,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "low",
+          "title": "Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options",
+          "why": "These headers tell browsers to block clickjacking, content sniffing and script injection.",
+          "fix": "Add the headers in the web server or application configuration.",
+          "port": 8081,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "info",
+          "title": "Web server discloses its version (DemoCam/1.0 )",
+          "why": "Exact versions help an attacker look up matching known vulnerabilities (CVEs).",
+          "fix": "Hide version details (e.g. 'ServerTokens Prod' / 'server_tokens off').",
+          "port": 8081,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        }
+      ],
+      "type": "Device with web interface",
+      "score": 13,
+      "grade": "C"
+    },
+    {
+      "ip": "127.0.0.13",
+      "mac": "",
+      "vendor": "",
+      "random_mac": false,
+      "hostname": "web-server",
+      "found_by": "tcp",
+      "is_self": false,
+      "is_gateway": false,
+      "ports": [
         {
           "port": 2222,
           "service": "ssh",
@@ -71,80 +231,6 @@
               "cpe": "openbsd:openssh"
             }
           ]
-        },
-        {
-          "port": 2323,
-          "service": "telnet",
-          "banner": "DemoRouter login:",
-          "raw": "DemoRouter login:",
-          "extra": "",
-          "tls": null,
-          "scheme": null,
-          "products": []
-        },
-        {
-          "port": 3002,
-          "service": "http",
-          "banner": "Grafana",
-          "raw": "",
-          "extra": "",
-          "tls": null,
-          "scheme": "http",
-          "products": [
-            {
-              "id": "grafana",
-              "name": "Grafana",
-              "version": "8.2.6",
-              "cpe": "grafana:grafana"
-            }
-          ]
-        },
-        {
-          "port": 5002,
-          "service": "http",
-          "banner": "Werkzeug/2.0.1 Python/3.9.7  My Flask app",
-          "raw": "",
-          "extra": "",
-          "tls": null,
-          "scheme": "http",
-          "products": []
-        },
-        {
-          "port": 5901,
-          "service": "vnc",
-          "banner": "RFB 003.008",
-          "raw": "RFB 003.008",
-          "extra": "",
-          "tls": null,
-          "scheme": null,
-          "products": []
-        },
-        {
-          "port": 6380,
-          "service": "redis",
-          "banner": "+PONG",
-          "raw": "",
-          "extra": "\nredis_version:7.2.4",
-          "tls": null,
-          "scheme": null,
-          "products": [
-            {
-              "id": "redis",
-              "name": "Redis",
-              "version": "7.2.4",
-              "cpe": "redis:redis"
-            }
-          ]
-        },
-        {
-          "port": 8081,
-          "service": "http",
-          "banner": "DemoCam/1.0  DemoCam admin",
-          "raw": "",
-          "extra": "",
-          "tls": null,
-          "scheme": "http",
-          "products": []
         },
         {
           "port": 8082,
@@ -189,77 +275,6 @@
               "name": "Jenkins",
               "version": "2.441",
               "cpe": "jenkins:jenkins"
-            }
-          ]
-        },
-        {
-          "port": 8889,
-          "service": "http",
-          "banner": "TornadoServer/6.1  Home Page - Select or create a notebook",
-          "raw": "",
-          "extra": "",
-          "tls": null,
-          "scheme": "http",
-          "products": []
-        },
-        {
-          "port": 10444,
-          "service": "http",
-          "banner": "xxxxxxxx-xxxxx  FortiGate",
-          "raw": "",
-          "extra": "",
-          "tls": null,
-          "scheme": "http",
-          "products": [
-            {
-              "id": "fortigate",
-              "name": "Fortinet FortiGate SSL-VPN",
-              "version": "",
-              "cpe": ""
-            }
-          ]
-        },
-        {
-          "port": 11435,
-          "service": "http",
-          "banner": "",
-          "raw": "",
-          "extra": "\nollama_version:0.1.30",
-          "tls": null,
-          "scheme": "http",
-          "products": [
-            {
-              "id": "ollama",
-              "name": "Ollama",
-              "version": "0.1.30",
-              "cpe": "ollama:ollama"
-            }
-          ]
-        },
-        {
-          "port": 18831,
-          "service": "mqtt",
-          "banner": "MQTT broker (CONNACK 0)",
-          "raw": "",
-          "extra": "",
-          "tls": null,
-          "scheme": null,
-          "products": []
-        },
-        {
-          "port": 61617,
-          "service": "activemq",
-          "banner": "ActiveMQProviderVersion\t5.15.3ProviderName\tActiveMQ",
-          "raw": "ActiveMQProviderVersion\t5.15.3ProviderName\tActiveMQ",
-          "extra": "",
-          "tls": null,
-          "scheme": null,
-          "products": [
-            {
-              "id": "activemq",
-              "name": "Apache ActiveMQ",
-              "version": "5.15.3",
-              "cpe": "apache:activemq"
             }
           ]
         }
@@ -398,110 +413,6 @@
           "product": "Jenkins 2.441"
         },
         {
-          "severity": "critical",
-          "title": "Apache ActiveMQ 5.15.3: OpenWire deserialization: unauthenticated remote code execution (CVE-2023-46604)",
-          "why": "A crafted message to port 61616 makes the broker load a remote class and run code. HelloKitty and other ransomware used it. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
-          "fix": "Update ActiveMQ to 5.15.16 / 5.16.7 / 5.17.6 / 5.18.3 or later.",
-          "port": 61617,
-          "category": "vulnerable-software",
-          "confidence": "likely",
-          "cves": [
-            {
-              "cve": "CVE-2023-46604",
-              "title": "OpenWire deserialization: unauthenticated remote code execution",
-              "cvss": 10.0,
-              "kev": true,
-              "year": 2023,
-              "severity": "critical"
-            }
-          ],
-          "product": "Apache ActiveMQ 5.15.3"
-        },
-        {
-          "severity": "critical",
-          "title": "Flask/Werkzeug debug console is exposed",
-          "why": "The debug console runs Python code on the server. Debug mode must never run on a shared network.",
-          "fix": "Run the app with debug=False; use a real web server (gunicorn/waitress).",
-          "port": 5002,
-          "category": "web",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "critical",
-          "title": "VNC accepts connections without a password",
-          "why": "Anyone on the network can see this screen and control the mouse and keyboard.",
-          "fix": "Set a VNC password, or disable the VNC server.",
-          "port": 5901,
-          "category": "remote-access",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "critical",
-          "title": "Redis accepts commands without a password",
-          "why": "Anyone on the network can read and modify all data, and often gain code execution on the server.",
-          "fix": "Set 'requirepass', enable protected-mode and bind to 127.0.0.1.",
-          "port": 6380,
-          "category": "database",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "critical",
-          "title": "Jupyter server runs code without a password or token",
-          "why": "Jupyter executes Python code by design. Without authentication, anyone on the network can run any command on this machine.",
-          "fix": "Enable a token/password (jupyter server password) and bind to localhost.",
-          "port": 8889,
-          "category": "ai",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "critical",
-          "title": "vsftpd 2.3.4: Backdoored release gives a root shell (CVE-2011-2523)",
-          "why": "This exact version was distributed with a hidden backdoor: logging in with a username ending in ':)' opens a root shell on port 6200. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
-          "fix": "Replace it immediately with a current vsftpd from a trusted source.",
-          "port": 2121,
-          "category": "vulnerable-software",
-          "confidence": "likely",
-          "cves": [
-            {
-              "cve": "CVE-2011-2523",
-              "title": "Backdoored release gives a root shell",
-              "cvss": 9.8,
-              "kev": false,
-              "year": 2011,
-              "severity": "critical"
-            }
-          ],
-          "product": "vsftpd 2.3.4"
-        },
-        {
-          "severity": "critical",
-          "title": "Redis 7.2.4: 'RediShell': Lua use-after-free (remote code execution) (CVE-2025-49844)",
-          "why": "A crafted Lua script escapes the sandbox and runs code on the host. Combined with Redis's frequent lack of a password, this is critical. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
-          "fix": "Update Redis (6.2.20 / 7.2.11 / 7.4.6 / 8.0.4 / 8.2.2), set a password, and restrict EVAL with ACLs.",
-          "port": 6380,
-          "category": "vulnerable-software",
-          "confidence": "likely",
-          "cves": [
-            {
-              "cve": "CVE-2025-49844",
-              "title": "'RediShell': Lua use-after-free (remote code execution)",
-              "cvss": 9.9,
-              "kev": false,
-              "year": 2025,
-              "severity": "critical"
-            }
-          ],
-          "product": "Redis 7.2.4"
-        },
-        {
           "severity": "high",
           "title": "OpenSSL 1.0.1f has 3 known vulnerabilities, 1 actively exploited and is end-of-life",
           "why": "Anyone can read 64 KB chunks of server memory per request, including private keys, session cookies and passwords. Other issues in this version are listed below. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
@@ -544,51 +455,6 @@
             }
           ],
           "product": "OpenSSL 1.0.1f"
-        },
-        {
-          "severity": "high",
-          "title": "FTP allows anonymous login",
-          "why": "Anyone on the network can log in without a password and may read or upload files.",
-          "fix": "Disable anonymous access in the FTP server configuration.",
-          "port": 2121,
-          "category": "file-sharing",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "high",
-          "title": "Telnet remote login is exposed",
-          "why": "Telnet sends usernames, passwords and every command in clear text. Anyone on the same network can capture them. Telnet with default passwords is how the Mirai botnet took over hundreds of thousands of cameras and routers.",
-          "fix": "Disable Telnet and use SSH instead. Change any default password on the device.",
-          "port": 2323,
-          "category": "remote-access",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null,
-          "kind": "exposure"
-        },
-        {
-          "severity": "high",
-          "title": "Ollama AI API answers without a password (2 model(s) visible)",
-          "why": "Anyone on the network can run prompts on your GPU, download models, or delete them.",
-          "fix": "Set OLLAMA_HOST=127.0.0.1, or put an authenticating reverse proxy in front.",
-          "port": 11435,
-          "category": "ai",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "high",
-          "title": "MQTT broker accepts anonymous clients",
-          "why": "Anyone can subscribe to every IoT topic (sensor data, door locks, alarms) and publish fake commands.",
-          "fix": "Set allow_anonymous false and require usernames/passwords (or client certificates).",
-          "port": 18831,
-          "category": "iot",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
         },
         {
           "severity": "high",
@@ -635,24 +501,257 @@
           "product": "OpenSSH 6.6"
         },
         {
-          "severity": "high",
-          "title": "Grafana 8.2.6: Plugin path traversal: read any file without logging in (CVE-2021-43798)",
-          "why": "'/public/plugins/<id>/../../../etc/passwd' returns files from the server, including grafana.db with password hashes. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
-          "fix": "Update Grafana to 8.3.1 / 8.2.7 / 8.1.8 / 8.0.7 or later.",
-          "port": 3002,
+          "severity": "low",
+          "title": "Missing HTTP security headers on 2 web services (ports 8082, 8083)",
+          "why": "These headers tell browsers to block clickjacking, content sniffing and script injection. Details: port 8082: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 8083: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options",
+          "fix": "Add the headers in the web server or application configuration.",
+          "port": null,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "info",
+          "title": "Web server discloses its version on 2 web services (ports 8082, 8083)",
+          "why": "Exact versions help an attacker look up matching known vulnerabilities (CVEs). Details: port 8082: Web server discloses its version (Apache/2.4.49 (Unix) OpenSSL/1.0.1f PHP/7.3.5 ); port 8083: Web server discloses its version (Jetty(9.4.43) )",
+          "fix": "Hide version details (e.g. 'ServerTokens Prod' / 'server_tokens off').",
+          "port": null,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        }
+      ],
+      "type": "Linux / network device",
+      "score": 100,
+      "grade": "F"
+    },
+    {
+      "ip": "127.0.0.14",
+      "mac": "",
+      "vendor": "",
+      "random_mac": false,
+      "hostname": "database",
+      "found_by": "tcp",
+      "is_self": false,
+      "is_gateway": false,
+      "ports": [
+        {
+          "port": 6380,
+          "service": "redis",
+          "banner": "+PONG",
+          "raw": "",
+          "extra": "\nredis_version:7.2.4",
+          "tls": null,
+          "scheme": null,
+          "products": [
+            {
+              "id": "redis",
+              "name": "Redis",
+              "version": "7.2.4",
+              "cpe": "redis:redis"
+            }
+          ]
+        },
+        {
+          "port": 18831,
+          "service": "mqtt",
+          "banner": "MQTT broker (CONNACK 0)",
+          "raw": "",
+          "extra": "",
+          "tls": null,
+          "scheme": null,
+          "products": []
+        },
+        {
+          "port": 61617,
+          "service": "activemq",
+          "banner": "ActiveMQProviderVersion\t5.15.3ProviderName\tActiveMQ",
+          "raw": "ActiveMQProviderVersion\t5.15.3ProviderName\tActiveMQ",
+          "extra": "",
+          "tls": null,
+          "scheme": null,
+          "products": [
+            {
+              "id": "activemq",
+              "name": "Apache ActiveMQ",
+              "version": "5.15.3",
+              "cpe": "apache:activemq"
+            }
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "severity": "critical",
+          "title": "Apache ActiveMQ 5.15.3: OpenWire deserialization: unauthenticated remote code execution (CVE-2023-46604)",
+          "why": "A crafted message to port 61616 makes the broker load a remote class and run code. HelloKitty and other ransomware used it. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
+          "fix": "Update ActiveMQ to 5.15.16 / 5.16.7 / 5.17.6 / 5.18.3 or later.",
+          "port": 61617,
           "category": "vulnerable-software",
           "confidence": "likely",
           "cves": [
             {
-              "cve": "CVE-2021-43798",
-              "title": "Plugin path traversal: read any file without logging in",
-              "cvss": 7.5,
-              "kev": false,
-              "year": 2021,
-              "severity": "high"
+              "cve": "CVE-2023-46604",
+              "title": "OpenWire deserialization: unauthenticated remote code execution",
+              "cvss": 10.0,
+              "kev": true,
+              "year": 2023,
+              "severity": "critical"
             }
           ],
-          "product": "Grafana 8.2.6"
+          "product": "Apache ActiveMQ 5.15.3"
+        },
+        {
+          "severity": "critical",
+          "title": "Redis accepts commands without a password",
+          "why": "Anyone on the network can read and modify all data, and often gain code execution on the server.",
+          "fix": "Set 'requirepass', enable protected-mode and bind to 127.0.0.1.",
+          "port": 6380,
+          "category": "database",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "critical",
+          "title": "Redis 7.2.4: 'RediShell': Lua use-after-free (remote code execution) (CVE-2025-49844)",
+          "why": "A crafted Lua script escapes the sandbox and runs code on the host. Combined with Redis's frequent lack of a password, this is critical. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
+          "fix": "Update Redis (6.2.20 / 7.2.11 / 7.4.6 / 8.0.4 / 8.2.2), set a password, and restrict EVAL with ACLs.",
+          "port": 6380,
+          "category": "vulnerable-software",
+          "confidence": "likely",
+          "cves": [
+            {
+              "cve": "CVE-2025-49844",
+              "title": "'RediShell': Lua use-after-free (remote code execution)",
+              "cvss": 9.9,
+              "kev": false,
+              "year": 2025,
+              "severity": "critical"
+            }
+          ],
+          "product": "Redis 7.2.4"
+        },
+        {
+          "severity": "high",
+          "title": "MQTT broker accepts anonymous clients",
+          "why": "Anyone can subscribe to every IoT topic (sensor data, door locks, alarms) and publish fake commands.",
+          "fix": "Set allow_anonymous false and require usernames/passwords (or client certificates).",
+          "port": 18831,
+          "category": "iot",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        }
+      ],
+      "type": "Server (database)",
+      "score": 100,
+      "grade": "F"
+    },
+    {
+      "ip": "127.0.0.15",
+      "mac": "",
+      "vendor": "",
+      "random_mac": false,
+      "hostname": "developer-laptop",
+      "found_by": "tcp",
+      "is_self": false,
+      "is_gateway": false,
+      "ports": [
+        {
+          "port": 5002,
+          "service": "http",
+          "banner": "Werkzeug/2.0.1 Python/3.9.7  My Flask app",
+          "raw": "",
+          "extra": "",
+          "tls": null,
+          "scheme": "http",
+          "products": []
+        },
+        {
+          "port": 5901,
+          "service": "vnc",
+          "banner": "RFB 003.008",
+          "raw": "RFB 003.008",
+          "extra": "",
+          "tls": null,
+          "scheme": null,
+          "products": []
+        },
+        {
+          "port": 8889,
+          "service": "http",
+          "banner": "TornadoServer/6.1  Home Page - Select or create a notebook",
+          "raw": "",
+          "extra": "",
+          "tls": null,
+          "scheme": "http",
+          "products": []
+        },
+        {
+          "port": 11435,
+          "service": "http",
+          "banner": "",
+          "raw": "",
+          "extra": "\nollama_version:0.1.30",
+          "tls": null,
+          "scheme": "http",
+          "products": [
+            {
+              "id": "ollama",
+              "name": "Ollama",
+              "version": "0.1.30",
+              "cpe": "ollama:ollama"
+            }
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "severity": "critical",
+          "title": "Flask/Werkzeug debug console is exposed",
+          "why": "The debug console runs Python code on the server. Debug mode must never run on a shared network.",
+          "fix": "Run the app with debug=False; use a real web server (gunicorn/waitress).",
+          "port": 5002,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "critical",
+          "title": "VNC accepts connections without a password",
+          "why": "Anyone on the network can see this screen and control the mouse and keyboard.",
+          "fix": "Set a VNC password, or disable the VNC server.",
+          "port": 5901,
+          "category": "remote-access",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "critical",
+          "title": "Jupyter server runs code without a password or token",
+          "why": "Jupyter executes Python code by design. Without authentication, anyone on the network can run any command on this machine.",
+          "fix": "Enable a token/password (jupyter server password) and bind to localhost.",
+          "port": 8889,
+          "category": "ai",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "high",
+          "title": "Ollama AI API answers without a password (2 model(s) visible)",
+          "why": "Anyone on the network can run prompts on your GPU, download models, or delete them.",
+          "fix": "Set OLLAMA_HOST=127.0.0.1, or put an authenticating reverse proxy in front.",
+          "port": 11435,
+          "category": "ai",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
         },
         {
           "severity": "high",
@@ -675,64 +774,9 @@
           "product": "Ollama 0.1.30"
         },
         {
-          "severity": "medium",
-          "title": "Login form served over unencrypted HTTP",
-          "why": "The password typed into this page travels in clear text and can be sniffed on the network.",
-          "fix": "Serve the page over HTTPS only.",
-          "port": 8081,
-          "category": "web",
-          "confidence": "confirmed",
-          "cves": [],
-          "product": null
-        },
-        {
-          "severity": "medium",
-          "title": "Fortinet FortiGate SSL-VPN detected: verify it is fully patched",
-          "why": "This product has a history of serious vulnerabilities that attackers target on a large scale (for example CVE-2024-21762, CVE-2023-27997, CVE-2022-40684, CVE-2018-13379). It hides its exact version, so NetScan cannot tell whether this device is patched.",
-          "fix": "Check the installed version against the vendor's security advisories and install the latest update.",
-          "port": 10444,
-          "category": "vulnerable-software",
-          "confidence": "possible",
-          "cves": [
-            {
-              "cve": "CVE-2024-21762",
-              "title": "",
-              "cvss": null,
-              "kev": false,
-              "year": 2024,
-              "severity": "medium"
-            },
-            {
-              "cve": "CVE-2023-27997",
-              "title": "",
-              "cvss": null,
-              "kev": false,
-              "year": 2023,
-              "severity": "medium"
-            },
-            {
-              "cve": "CVE-2022-40684",
-              "title": "",
-              "cvss": null,
-              "kev": false,
-              "year": 2022,
-              "severity": "medium"
-            },
-            {
-              "cve": "CVE-2018-13379",
-              "title": "",
-              "cvss": null,
-              "kev": false,
-              "year": 2018,
-              "severity": "medium"
-            }
-          ],
-          "product": "Fortinet FortiGate SSL-VPN"
-        },
-        {
           "severity": "low",
-          "title": "Missing HTTP security headers on 8 web services (ports 3002, 5002, 8081, 8082, 8083, 8889, 10444, 11435)",
-          "why": "These headers tell browsers to block clickjacking, content sniffing and script injection. Details: port 3002: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 5002: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 8081: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 8082: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 8083: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 8889: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 10444: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 11435: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options",
+          "title": "Missing HTTP security headers on 3 web services (ports 5002, 8889, 11435)",
+          "why": "These headers tell browsers to block clickjacking, content sniffing and script injection. Details: port 5002: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 8889: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options; port 11435: Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options",
           "fix": "Add the headers in the web server or application configuration.",
           "port": null,
           "category": "web",
@@ -742,8 +786,8 @@
         },
         {
           "severity": "info",
-          "title": "Web server discloses its version on 5 web services (ports 5002, 8081, 8082, 8083, 8889)",
-          "why": "Exact versions help an attacker look up matching known vulnerabilities (CVEs). Details: port 5002: Web server discloses its version (Werkzeug/2.0.1 Python/3.9.7 ); port 8081: Web server discloses its version (DemoCam/1.0 ); port 8082: Web server discloses its version (Apache/2.4.49 (Unix) OpenSSL/1.0.1f PHP/7.3.5 ); port 8083: Web server discloses its version (Jetty(9.4.43) ); port 8889: Web server discloses its version (TornadoServer/6.1 )",
+          "title": "Web server discloses its version on 2 web services (ports 5002, 8889)",
+          "why": "Exact versions help an attacker look up matching known vulnerabilities (CVEs). Details: port 5002: Web server discloses its version (Werkzeug/2.0.1 Python/3.9.7 ); port 8889: Web server discloses its version (TornadoServer/6.1 )",
           "fix": "Hide version details (e.g. 'ServerTokens Prod' / 'server_tokens off').",
           "port": null,
           "category": "web",
@@ -752,8 +796,121 @@
           "product": null
         }
       ],
-      "type": "Router / access point",
+      "type": "Device with web interface",
       "score": 100,
+      "grade": "F"
+    },
+    {
+      "ip": "127.0.0.16",
+      "mac": "",
+      "vendor": "",
+      "random_mac": false,
+      "hostname": "file-server",
+      "found_by": "tcp",
+      "is_self": false,
+      "is_gateway": false,
+      "ports": [
+        {
+          "port": 2121,
+          "service": "ftp",
+          "banner": "220 (vsFTPd 2.3.4)",
+          "raw": "220 (vsFTPd 2.3.4)",
+          "extra": "",
+          "tls": null,
+          "scheme": null,
+          "products": [
+            {
+              "id": "vsftpd",
+              "name": "vsftpd",
+              "version": "2.3.4",
+              "cpe": "vsftpd_project:vsftpd"
+            }
+          ]
+        },
+        {
+          "port": 3002,
+          "service": "http",
+          "banner": "Grafana",
+          "raw": "",
+          "extra": "",
+          "tls": null,
+          "scheme": "http",
+          "products": [
+            {
+              "id": "grafana",
+              "name": "Grafana",
+              "version": "8.2.6",
+              "cpe": "grafana:grafana"
+            }
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "severity": "critical",
+          "title": "vsftpd 2.3.4: Backdoored release gives a root shell (CVE-2011-2523)",
+          "why": "This exact version was distributed with a hidden backdoor: logging in with a username ending in ':)' opens a root shell on port 6200. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
+          "fix": "Replace it immediately with a current vsftpd from a trusted source.",
+          "port": 2121,
+          "category": "vulnerable-software",
+          "confidence": "likely",
+          "cves": [
+            {
+              "cve": "CVE-2011-2523",
+              "title": "Backdoored release gives a root shell",
+              "cvss": 9.8,
+              "kev": false,
+              "year": 2011,
+              "severity": "critical"
+            }
+          ],
+          "product": "vsftpd 2.3.4"
+        },
+        {
+          "severity": "high",
+          "title": "FTP allows anonymous login",
+          "why": "Anyone on the network can log in without a password and may read or upload files.",
+          "fix": "Disable anonymous access in the FTP server configuration.",
+          "port": 2121,
+          "category": "file-sharing",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        },
+        {
+          "severity": "high",
+          "title": "Grafana 8.2.6: Plugin path traversal: read any file without logging in (CVE-2021-43798)",
+          "why": "'/public/plugins/<id>/../../../etc/passwd' returns files from the server, including grafana.db with password hashes. (Matched by version number: Linux distributions sometimes fix bugs without changing it, so verify.)",
+          "fix": "Update Grafana to 8.3.1 / 8.2.7 / 8.1.8 / 8.0.7 or later.",
+          "port": 3002,
+          "category": "vulnerable-software",
+          "confidence": "likely",
+          "cves": [
+            {
+              "cve": "CVE-2021-43798",
+              "title": "Plugin path traversal: read any file without logging in",
+              "cvss": 7.5,
+              "kev": false,
+              "year": 2021,
+              "severity": "high"
+            }
+          ],
+          "product": "Grafana 8.2.6"
+        },
+        {
+          "severity": "low",
+          "title": "Missing HTTP security headers: Content-Security-Policy, X-Content-Type-Options, X-Frame-Options",
+          "why": "These headers tell browsers to block clickjacking, content sniffing and script injection.",
+          "fix": "Add the headers in the web server or application configuration.",
+          "port": 3002,
+          "category": "web",
+          "confidence": "confirmed",
+          "cves": [],
+          "product": null
+        }
+      ],
+      "type": "Device with web interface",
+      "score": 93,
       "grade": "F"
     }
   ]

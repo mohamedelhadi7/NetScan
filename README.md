@@ -12,23 +12,37 @@ dangerous services and known vulnerabilities (CVEs). Optionally it also checks t
 an attacker could move *between* devices and writes an HTML report in plain language, starting with the fixes
 to make first.
 
+![NetScan report: devices found, findings per severity, and the five fixes to make first](docs/report.png)
+
 > Use only on networks you own or have written permission to test.
 > NetScan observes and reports. It contains no exploits and no brute-forcing.
 
 ## Quick start
 
 ```
-git clone https://github.com/mohamedelhadi7/netscan
-cd netscan
-python -m netscan --demo              # safe practice lab of 15 fake vulnerable services on your own machine
-python -m netscan --list-networks     # which networks is this computer connected to?
-python -m netscan                     # audit the network you are connected to
-python -m netscan --online            # + check versions against NVD and CISA KEV (needs internet)
-python -m netscan 192.168.1.0/24 -p full
-python -m netscan 192.168.1.10 -p 22,80,8000-8100 --ai
+pip install git+https://github.com/mohamedelhadi7/NetScan
+
+netscan --demo                # safe practice network: six pretend devices on your own computer
+netscan                       # audit the network you are connected to
+netscan --list-networks       # which networks is this computer connected to?
+netscan --online              # + check versions against NVD and CISA KEV (needs internet)
+netscan 192.168.1.0/24 -p full
+netscan 192.168.1.10 -p 22,80,8000-8100 --ai
 ```
 
-Open `netscan_report/report.html` in a browser when it finishes.
+Then open `netscan_report/report.html`. Without installing, `python -m netscan ...` works from a copy of this repository.
+
+## See what changed
+
+```
+netscan --compare old_scan/report.json      # compare with an earlier scan
+netscan --watch 30                          # scan again every 30 minutes and report changes
+```
+
+NetScan reports new devices, newly opened ports, new serious problems and changed versions. It recognises a device
+by its hardware (MAC) address, so a laptop that gets a new IP address is not reported as a stranger.
+
+![Network map with six devices coloured by risk grade](docs/map.png)
 
 ## Built-in library
 
@@ -76,12 +90,13 @@ Add a vulnerability by appending one entry to `netscan/db/vulns.py`; the tests c
 
 This is a knowledge-driven system plus a pre-trained language model. No custom machine-learning model was trained for it.
 
-## Limits (be honest about them in interviews)
+## Limits
 
 * Version matching gives *leads*, not proof: Linux distributions back-port fixes without changing version numbers,
   and many products hide their version. Findings carry a confidence level: confirmed / likely / possible.
 * It sees which devices exist and what they expose. It does not capture traffic, so it cannot list live
   connections between two other devices.
+* `--watch` compares scans. It does not inspect traffic, so it can miss something that appears and disappears between two scans.
 * TCP only; no UDP services (DNS, SNMP, SSDP). IPv4 only.
 * On public or university Wi-Fi, "client isolation" usually hides other devices: you will only see the router.
 * Works with a VPN switched on: NetScan picks the real Wi-Fi/Ethernet adapter and pins every connection to it, so the
@@ -94,10 +109,10 @@ This is a knowledge-driven system plus a pre-trained language model. No custom m
 python -m unittest discover tests -v
 ```
 
-33 tests: network detection on Windows (English and Russian), Linux and macOS outputs; choosing Wi-Fi over VPN tunnels and virtual adapters; VPN-proof routing (every connection leaves through the local adapter); the fast engine; devices that answer on every port; integrity
+41 tests: network detection on Windows (English and Russian), Linux and macOS outputs; choosing Wi-Fi over VPN tunnels and virtual adapters; VPN-proof routing (every connection leaves through the local adapter); the fast engine; devices that answer on every port; integrity
 of every library entry; version-range boundaries; 40 real-world banners (detections *and* no false alarms on
 up-to-date software); active checks against fake servers; the online lookup with the internet replaced by fake
-answers; and a full end-to-end scan of the practice lab that must find every planted weakness.
+answers; comparing two scans and watching a network; and a full end-to-end scan of the practice lab that must find every planted weakness.
 
 ## Built with
 

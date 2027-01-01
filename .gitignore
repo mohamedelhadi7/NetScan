@@ -9,3 +9,5 @@ venv/
 netscan_report/
 *_report/
 !demo_report/
+build/
+*.egg-info/

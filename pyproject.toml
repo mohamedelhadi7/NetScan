@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netscan-audit"
+description = "Finds the devices on your network, their open ports and known vulnerabilities, and tells you what changed"
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [{ name = "Mohamed Hedi Mahroug" }]
+dynamic = ["version"]
+
+[project.scripts]
+netscan = "netscan.cli:main"
+
+[project.urls]
+Source = "https://github.com/mohamedelhadi7/NetScan"
+
+[tool.setuptools.dynamic]
+version = { attr = "netscan.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["netscan*"]

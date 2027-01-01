@@ -156,3 +156,37 @@ def start():
     for s in _running:
         threading.Thread(target=s.serve_forever, daemon=True).start()
     return _running
+
+
+# The same services spread over six pretend devices, so the report shows a real-looking network.
+NETWORK = {
+    "127.0.0.11": ("office-router", [2323, 10444]),
+    "127.0.0.12": ("door-camera", [8081]),
+    "127.0.0.13": ("web-server", [2222, 8082, 8083]),
+    "127.0.0.14": ("database", [6380, 18831, 61617]),
+    "127.0.0.15": ("developer-laptop", [5002, 5901, 8889, 11435]),
+    "127.0.0.16": ("file-server", [2121, 3002]),
+}
+_network = []
+
+
+def start_network():
+    """Start the practice network. Returns {ip: name}.
+
+    Every 127.x.x.x address belongs to this computer, so nothing leaves it. macOS only
+    switches on 127.0.0.1; there all services run on that one address, as in start()."""
+    if _network:
+        return {ip: name for ip, (name, _) in NETWORK.items()}
+    try:
+        for ip, (_, ports) in NETWORK.items():
+            for port in ports:
+                _network.append(Quiet((ip, port), RAW[port]) if port in RAW else QuietHTTP((ip, port), WEB[port]))
+    except OSError:
+        for s in _network:
+            s.server_close()
+        _network.clear()
+        start()
+        return {"127.0.0.1": "practice-lab"}
+    for s in _network:
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    return {ip: name for ip, (name, _) in NETWORK.items()}

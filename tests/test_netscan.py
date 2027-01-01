@@ -8,6 +8,7 @@ Groups:
   DetectionTests   - many real-world banners -> expected findings (and no false alarms)
   ActiveCheckTests - SMBv1, VNC, MQTT, memcached, web apps against fake servers
   OnlineTests      - NVD / CISA KEV lookups with the internet replaced by fake answers
+  ChangesTests     - comparing two scans, and watching a network
   EndToEndTests    - full scan of the practice lab, reports, large-network question
 """
 import builtins
@@ -21,7 +22,7 @@ import time
 import unittest
 from unittest import mock
 
-from netscan import checks, cli, db, discovery, fastnet, intel, lab, online, report, scanner
+from netscan import changes, checks, cli, db, discovery, fastnet, intel, lab, online, report, scanner
 from netscan.db import ports as portdb
 from netscan.db import vulns as vulndb
 
@@ -454,15 +455,18 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(cli.main(["--demo", "-o", out]), 0)
         with open(os.path.join(out, "report.json"), encoding="utf-8") as f:
             data = json.load(f)
-        found = titles(data["hosts"][0]["findings"])
+        every = [f for h in data["hosts"] for f in h["findings"]]
+        found = titles(every)
         for expected in ("CVE-2011-2523", "anonymous login", "Telnet", "OpenSSH 6.6", "Redis accepts commands",
                          "RediShell", "VNC accepts connections without a password", "MQTT broker accepts anonymous",
                          "Apache httpd 2.4.49", "OpenSSL 1.0.1f", "PHP 7.3.5", "CVE-2024-23897", "CVE-2023-46604",
                          "Werkzeug debug console", "Jupyter server runs code", "Ollama AI API", "CVE-2024-37032",
                          "CVE-2021-43798", "FortiGate", "Login form served over unencrypted HTTP"):
             self.assertIn(expected, found)
-        self.assertEqual(data["hosts"][0]["grade"], "F")
-        self.assertEqual(len([f for f in data["hosts"][0]["findings"] if f["title"].startswith("Missing HTTP")]), 1)
+        self.assertIn(len(data["hosts"]), (6, 1))        # macOS offers only 127.0.0.1
+        self.assertIn("F", [h["grade"] for h in data["hosts"]])
+        for h in data["hosts"]:                          # repeated header findings are merged per device
+            self.assertLessEqual(len([f for f in h["findings"] if f["title"].startswith("Missing HTTP")]), 1)
         with open(os.path.join(out, "report.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertIn("Fix these first", html)
@@ -502,6 +506,71 @@ class EndToEndTests(unittest.TestCase):
     def test_public_address_refused(self):
         with mock.patch.object(builtins, "print"):
             self.assertEqual(cli.main(["8.8.8.8", "-y"]), 2)
+
+
+def device(ip, ports=(), mac="", findings=(), random_mac=False):
+    return {"ip": ip, "mac": mac, "random_mac": random_mac, "hostname": "", "vendor": "", "type": "Device",
+            "ports": [{"port": p, "service": s, "products": []} for p, s in ports],
+            "findings": [{"title": t, "port": p, "severity": sev, "fix": "Fix it."} for t, p, sev in findings]}
+
+
+class ChangesTests(unittest.TestCase):
+    def titles(self, old, new):
+        return [(c["severity"], c["title"]) for c in changes.compare(old, new)]
+
+    def test_same_network_has_no_changes(self):
+        net = [device("10.0.0.1", [(80, "http")], "aa:aa"), device("10.0.0.2")]
+        self.assertEqual(self.titles(net, net), [])
+
+    def test_new_device_and_gone_device(self):
+        got = self.titles([device("10.0.0.1"), device("10.0.0.2")], [device("10.0.0.1"), device("10.0.0.9")])
+        self.assertEqual(got, [("high", "New device: 10.0.0.9 (Device)"), ("info", "Device gone: 10.0.0.2 (Device)")])
+
+    def test_new_port_is_worse_when_the_service_is_risky(self):
+        got = self.titles([device("10.0.0.1")], [device("10.0.0.1", [(23, "telnet"), (8080, "http")])])
+        self.assertEqual([s for s, _ in got], ["high", "medium"])
+
+    def test_same_hardware_on_a_new_address_is_not_a_new_device(self):
+        got = self.titles([device("10.0.0.5", mac="aa:bb")], [device("10.0.0.7", mac="aa:bb")])
+        self.assertEqual(got, [("info", "10.0.0.7 (Device) has a new IP address")])
+
+    def test_other_hardware_on_the_same_address_is_a_new_device(self):
+        got = self.titles([device("10.0.0.5", mac="aa:bb")], [device("10.0.0.5", mac="cc:dd")])
+        self.assertEqual(got[0], ("high", "New device: 10.0.0.5 (Device)"))
+
+    def test_new_problem_on_an_old_port(self):
+        old = device("10.0.0.1", [(80, "http")])
+        new = device("10.0.0.1", [(80, "http")], findings=[("Bad version", 80, "critical")])
+        self.assertEqual(self.titles([old], [new])[0][0], "critical")
+
+    def test_command_line(self):
+        first, second = tempfile.mkdtemp(), tempfile.mkdtemp()
+        with mock.patch("builtins.print"):
+            self.assertEqual(cli.main(["--demo", "-o", first]), 0)
+            path = os.path.join(first, "report.json")
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            data["hosts"][-1]["ports"] = []
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            self.assertEqual(cli.main(["--demo", "-o", second, "--compare", path]), 0)
+            self.assertEqual(cli.main(["--demo", "--compare", "missing.json"]), 2)
+        with open(os.path.join(second, "report.json"), encoding="utf-8") as f:
+            self.assertTrue(any("New open port" in c["title"] for c in json.load(f)["changes"]))
+        with open(os.path.join(second, "report.html"), encoding="utf-8") as f:
+            self.assertIn("What changed since the earlier scan", f.read())
+
+    def test_watch_scans_again_and_compares(self):
+        out, calls, real = tempfile.mkdtemp(), [], cli.main
+
+        def spy(argv=None):
+            calls.append(list(argv))
+            return 0
+        with mock.patch("builtins.print"), mock.patch.object(cli, "main", spy), \
+                mock.patch.object(cli.time, "sleep", side_effect=[None, KeyboardInterrupt]):
+            self.assertEqual(real(["--demo", "-o", out, "--watch", "5"]), 0)
+        self.assertEqual(calls[0], ["--demo", "-o", out])
+        self.assertEqual(calls[1], ["--demo", "-o", out, "--yes", "--compare", os.path.join(out, "report.json")])
 
 
 if __name__ == "__main__":

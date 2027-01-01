@@ -33,7 +33,7 @@ a{color:#7fb3ff}details summary{cursor:pointer;color:#a9b8c9;font-size:13px;marg
 </style></head><body>
 <h1>NetScan network audit</h1><div class="muted">Target <code>__TARGET__</code> &middot; __DATE__ &middot; scan took __SECS__s &middot; __LIBRARY__</div>
 <div class="cards">__CARDS__</div>
-<h2>In plain words</h2>__SUMMARY__
+<h2>In plain words</h2>__SUMMARY____CHANGES__
 <h2>Network map</h2><div class="muted">Each circle is a device, coloured by its risk grade. Lines show the path to the gateway (router) that links devices together.</div>
 __MAP__
 <h2>Analyst view: how the devices put each other at risk</h2>__AI__
@@ -77,7 +77,8 @@ def topology_svg(hosts):
         label = "You" if h.get("is_self") else h["grade"]
         out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="16" fill="{COLORS[h["grade"]]}"><title>{e(h["type"])}</title></circle>'
                    f'<text x="{x:.0f}" y="{y + 4:.0f}" style="fill:#0f1722;font-weight:700">{label}</text>'
-                   f'<text x="{x:.0f}" y="{y + 30:.0f}">{e(h["ip"])}</text>')
+                   f'<text x="{x:.0f}" y="{y + 30:.0f}">{e(h["ip"])}</text>'
+                   f'<text x="{x:.0f}" y="{y + 44:.0f}" style="fill:#8a99ab">{e((h.get("hostname") or "")[:24])}</text>')
     return "".join(out) + "</svg>"
 
 
@@ -165,7 +166,13 @@ def analyst_html(insights, ai_text):
     return out
 
 
-def write_html(path, meta, hosts, insights=(), ai_text=""):
+def changes_html(changed):
+    if changed is None:
+        return ""
+    return "<h2>What changed since the earlier scan</h2>" + (analyst_html(changed, "") or "<p>Nothing changed.</p>")
+
+
+def write_html(path, meta, hosts, insights=(), ai_text="", changed=None):
     counts = summary(hosts)
     cards = f'<div class="card"><b>{len(hosts)}</b>devices</div>' + \
             f'<div class="card"><b>{sum(len(h["ports"]) for h in hosts)}</b>open ports</div>' + \
@@ -175,13 +182,13 @@ def write_html(path, meta, hosts, insights=(), ai_text=""):
     html = (PAGE.replace("__TARGET__", e(meta["target"])).replace("__DATE__", e(meta["date"]))
             .replace("__SECS__", str(meta["seconds"])).replace("__CARDS__", cards)
             .replace("__LIBRARY__", e(meta.get("library", ""))).replace("__SUMMARY__", summary_html(hosts))
-            .replace("__AI__", analyst_html(insights, ai_text))
+            .replace("__CHANGES__", changes_html(changed)).replace("__AI__", analyst_html(insights, ai_text))
             .replace("__MAP__", topology_svg(hosts)).replace("__HOSTS__", "".join(map(host_html, ranked))))
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
 
 
-def write_json(path, meta, hosts, insights=(), ai_text=""):
+def write_json(path, meta, hosts, insights=(), ai_text="", changed=None):
     slim = []
     for h in hosts:
         d = dict(h)
@@ -189,4 +196,4 @@ def write_json(path, meta, hosts, insights=(), ai_text=""):
         slim.append(d)
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "summary": summary(hosts), "insights": list(insights),
-                   "ai_assessment": ai_text, "hosts": slim}, f, indent=2)
+                   "ai_assessment": ai_text, "changes": changed, "hosts": slim}, f, indent=2)

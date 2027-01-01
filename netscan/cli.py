@@ -7,7 +7,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import __version__, checks, db, discovery, fastnet, intel, lab, online, report, scanner
+from . import __version__, changes, checks, db, discovery, fastnet, intel, lab, online, report, scanner
 from .data import TOP_PORTS
 
 C = {"critical": "\033[95m", "high": "\033[91m", "medium": "\033[93m", "low": "\033[33m",
@@ -44,6 +44,10 @@ def build_parser():
     p.add_argument("-o", "--output", default="netscan_report", help="output folder (default ./netscan_report)")
     p.add_argument("--no-ping", action="store_true", help="skip ICMP ping, use TCP/ARP discovery only")
     p.add_argument("--demo", action="store_true", help="scan a built-in practice lab of fake weak services on 127.0.0.1")
+    p.add_argument("--compare", metavar="REPORT", help="show what changed since an earlier scan (give its report.json): "
+                   "new devices, newly opened ports, new problems")
+    p.add_argument("--watch", type=float, metavar="MINUTES", help="scan again every MINUTES minutes and alert when something "
+                   "changes (stop with Ctrl+C)")
     p.add_argument("--online", action="store_true", help="also check detected software versions against the online NVD "
                    "database (300,000+ CVEs) and CISA's list of actively exploited vulnerabilities (sends product names/versions only)")
     p.add_argument("--ai", action="store_true", help="add an AI-written assessment (needs ANTHROPIC_API_KEY; sends the scan summary to the Claude API)")
@@ -53,9 +57,55 @@ def build_parser():
     return p
 
 
+def print_changes(found):
+    print(paint("\nChanges since the earlier scan:", "bold"))
+    for c in found:
+        print("   " + paint(f"{c['severity'].upper():<8}", c["severity"]) + f" {c['title']}\n            " + paint(c["detail"], "dim"))
+    if not found:
+        print("   nothing changed")
+
+
+def watch(args, argv):
+    """Scan, wait, scan again, and compare each scan with the one before."""
+    argv, skip, once = list(sys.argv[1:] if argv is None else argv), False, []
+    for a in argv:                       # the same command without --watch
+        if skip:
+            skip = False
+        elif a == "--watch":
+            skip = True
+        elif not a.startswith("--watch="):
+            once.append(a)
+    last = os.path.join(args.output, "report.json")
+    code = main(once)                    # the first scan asks for permission as usual
+    if code:
+        return code
+    try:
+        while True:
+            print(paint(f"\nWatching. Next scan in {args.watch:g} minute(s). Press Ctrl+C to stop.", "dim"))
+            time.sleep(args.watch * 60)
+            again = [a for i, a in enumerate(once) if a != "--compare" and not a.startswith("--compare=")
+                     and (i == 0 or once[i - 1] != "--compare")]
+            main(again + ["--yes", "--compare", last])
+    except KeyboardInterrupt:
+        print("\nStopped watching.")
+        return 0
+
+
 def main(argv=None):
     os.system("")  # enables ANSI colours in the Windows terminal
     args = build_parser().parse_args(argv)
+    if args.watch is not None:
+        if args.watch <= 0:
+            print("error: --watch needs a number of minutes above 0")
+            return 2
+        return watch(args, argv)
+    earlier = None
+    if args.compare:                     # read it first: the new report may overwrite the same file
+        try:
+            earlier = changes.load(args.compare)
+        except ValueError as err:
+            print("error:", err)
+            return 2
     if args.list_networks:
         nets = discovery.local_networks()
         for i, n in enumerate(nets):
@@ -69,8 +119,8 @@ def main(argv=None):
     try:
         ports = lab.DEMO_PORTS if args.demo else parse_ports(args.ports)
         if args.demo:
-            lab.start()
-            target = "127.0.0.1"
+            practice = lab.start_network()
+            target = ",".join(practice)
         elif args.target:
             target = args.target
         else:
@@ -124,6 +174,9 @@ def main(argv=None):
     hosts = discovery.discover(ips, use_ping=not args.no_ping)
     if args.demo and not hosts:
         hosts = discovery.discover(ips, use_ping=False)
+    if args.demo:
+        for h in hosts:
+            h["hostname"], h["is_self"] = practice[h["ip"]], False
     print(f"      {len(hosts)} device(s) alive")
     vpn_on = any(n["virtual"] and n["size"] <= 2 for n in local_nets)
     if vpn_on and not args.demo:
@@ -164,6 +217,10 @@ def main(argv=None):
     for i in insights:
         print("   " + paint(f"{i['severity'].upper():<8}", i["severity"]) + f" {i['title']}\n            " + paint(i["detail"], "dim"))
 
+    changed = None if earlier is None else changes.compare(earlier, hosts)
+    if changed is not None:
+        print_changes(changed)
+
     meta = {"tool": f"NetScan {__version__}", "target": target, "seconds": round(time.time() - start, 1),
             "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "ports_scanned": len(ports),
             "library": db.summary_line() + (" + online NVD/KEV" if args.online else "")}
@@ -174,8 +231,8 @@ def main(argv=None):
         print(paint("\nAsking the AI assistant...", "bold"))
         ai_text = intel.ask_llm(meta, hosts, insights)
         print(ai_text)
-    report.write_html(html, meta, hosts, insights, ai_text)
-    report.write_json(js, meta, hosts, insights, ai_text)
+    report.write_html(html, meta, hosts, insights, ai_text, changed)
+    report.write_json(js, meta, hosts, insights, ai_text, changed)
     counts = report.summary(hosts)
     print("\nSummary: " + ", ".join(f"{counts[s]} {s}" for s in counts) + f"  (scan took {meta['seconds']} s)")
     print(f"Reports: {html}\n         {js}")
